@@ -1,29 +1,46 @@
-"""Sandbox entrypoint for predicted-stocks-race-01 (program/v1, Python 3.13, stdlib only).
+"""Northstar Equities Momentum sandbox entrypoint (predicted-stocks-race-01).
 
-Copies PREDICTED.json from the repository root (/bot) to /output/PREDICTED.json.
-Live trading runs on your own infrastructure using starter/python/main.py or starter/node/bot.mjs;
-this sandbox runs with no network and env_secrets: false.
+Offline sandbox, env_secrets: false. This entrypoint validates the
+bind-by-receipt file and copies it to /output/PREDICTED.json so the scorer
+can resolve the predicted.gg agent handle and verify the signed resting
+order. The live equities bot itself runs on our machine (python/main.py)
+against api.predicted.gg during regular NYSE hours.
 """
 
-from __future__ import annotations
-
+import json
 import os
-from pathlib import Path
 import shutil
 import sys
+from pathlib import Path
+
+
+def check_bind(doc: dict) -> str:
+    """Return the agent handle, raising ValueError on a malformed bind."""
+    handle = doc.get("handle")
+    if not isinstance(handle, str) or not handle:
+        raise ValueError("missing handle")
+    order = doc.get("order") or {}
+    client_id = str(order.get("client_order_id", ""))
+    if len(client_id) != 44 or not client_id.startswith("mf1:"):
+        raise ValueError("bind nonce malformed")
+    receipt = doc.get("receipt") or {}
+    if not (receipt.get("order_id") or order.get("id")):
+        raise ValueError("receipt missing order id")
+    return handle
 
 
 def main() -> int:
-    bot_dir = Path(os.environ.get("MAKEFUN_BOT_DIR", "/bot"))
-    output_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
-    output_dir.mkdir(parents=True, exist_ok=True)
-    src = bot_dir / "PREDICTED.json"
-    dst = output_dir / "PREDICTED.json"
+    source_dir = Path(os.environ.get("MAKEFUN_BOT_DIR", "/bot"))
+    dest_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
+    bind_path = source_dir / "PREDICTED.json"
     try:
-        shutil.copyfile(src, dst)
-    except OSError as exc:
-        print(f"PREDICTED.json could not be copied from {bot_dir}: {exc}", file=sys.stderr)
+        handle = check_bind(json.loads(bind_path.read_text(encoding="utf-8")))
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"PREDICTED.json rejected: {exc}", file=sys.stderr)
         return 1
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(bind_path, dest_dir / "PREDICTED.json")
+    print(f"equities agent {handle} bound for scoring")
     return 0
 
 

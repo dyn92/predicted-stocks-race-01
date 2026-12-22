@@ -48,7 +48,16 @@ def api(method, path, body=None):
         try: return e.code, json.loads(e.read().decode() or "{}")
         except Exception: return e.code, {}
     except Exception as e:
-        log("api error", path, e); return 0, {}
+        # The venue/proxy occasionally drops a connection mid-session.
+        # Retry once: reads are harmless and orders carry an idempotent
+        # client_order_id, so a repeat can never double-fill.
+        log("api error, retrying once", path, e)
+        time.sleep(2)
+        try:
+            with urllib.request.urlopen(r, timeout=30) as resp:
+                return resp.status, json.loads(resp.read().decode() or "{}")
+        except Exception as e2:
+            log("api error after retry", path, e2); return 0, {}
 
 def fetch_prices():
     prices = {}
