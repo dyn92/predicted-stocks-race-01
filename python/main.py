@@ -194,6 +194,11 @@ class Bot:
             fills = self.fills(); self.state["fills_seen"] = fills
             log(f"tick equity={equity:.2f} fills={fills} pos={ {k: round(v['qty'],6) for k,v in positions.items()} } prices={ {k: round(v,4) for k,v in prices.items()} } left={secs_left/3600:.2f}h")
             flatten = secs_left < 1800  # last 30 min: close everything, lock result
+            if equity < 97000:
+                # Hard drawdown guard: a 3% equity loss ends the race day
+                # flat instead of adding variance MPPM gamma=10 punishes.
+                flatten = True
+                log("drawdown guard triggered, equity", equity)
             if ASSET == "stock":
                 # NYSE regular session 14:30-21:00 UTC (winter); never send
                 # orders outside it (they would only be rejected).
