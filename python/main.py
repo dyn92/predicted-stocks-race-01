@@ -40,7 +40,7 @@ def log(*a): print(datetime.now(timezone.utc).isoformat(), *a, flush=True)
 def api(method, path, body=None):
     r = urllib.request.Request(API + path, method=method,
         data=json.dumps(body).encode() if body is not None else None,
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {KEY}"})
+        headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) northstar-bot/1.0", "Content-Type": "application/json", "Authorization": f"Bearer {KEY}"})
     try:
         with urllib.request.urlopen(r, timeout=30) as resp:
             return resp.status, json.loads(resp.read().decode() or "{}")
@@ -57,15 +57,13 @@ def fetch_prices():
             pairs = {"BTC-USD": "XBTUSD", "ETH-USD": "ETHUSD", "SOL-USD": "SOLUSD",
                      "XRP-USD": "XRPUSD", "DOGE-USD": "DOGEUSD", "ADA-USD": "ADAUSD"}
             q = ",".join(pairs[s] for s in SYMBOLS if s in pairs)
-            with urllib.request.urlopen(f"https://api.kraken.com/0/public/Ticker?pair={q}", timeout=20) as r:
+            with urllib.request.urlopen(urllib.request.Request(f"https://api.kraken.com/0/public/Ticker?pair={q}", headers={"User-Agent": "Mozilla/5.0"}), timeout=20) as r:
                 d = json.load(r)["result"]
-            rev = {v: k for k, v in pairs.items()}
+            aliases = {"XXBTZUSD": "BTC-USD", "XBTUSD": "BTC-USD", "XETHZUSD": "ETH-USD",
+                       "ETHUSD": "ETH-USD", "SOLUSD": "SOL-USD", "XXRPZUSD": "XRP-USD",
+                       "XDGUSD": "DOGE-USD", "ADAUSD": "ADA-USD"}
             for pair, v in d.items():
-                # Kraken keys may be XXBTZUSD etc; match by containing base
-                sym = rev.get(pair)
-                if not sym:
-                    for p, s in pairs.items():
-                        if p.replace("USD", "") in pair or s in pair: sym = p
+                sym = aliases.get(pair)
                 if sym: prices[sym] = float(v["c"][0])
         else:
             for sym in SYMBOLS:
@@ -103,7 +101,7 @@ class Bot:
                 pairs = {"BTC-USD": "XBTUSD", "ETH-USD": "ETHUSD", "SOL-USD": "SOLUSD"}
                 for sym in SYMBOLS:
                     if sym not in pairs: continue
-                    with urllib.request.urlopen(f"https://api.kraken.com/0/public/OHLC?pair={pairs[sym]}&interval=5", timeout=20) as r:
+                    with urllib.request.urlopen(urllib.request.Request(f"https://api.kraken.com/0/public/OHLC?pair={pairs[sym]}&interval=5", headers={"User-Agent": "Mozilla/5.0"}), timeout=20) as r:
                         d = json.load(r)["result"]
                     rows = [v for k, v in d.items() if k != "last"][0][-24:]
                     self.state["history"][sym] = [[float(r_[0]), float(r_[4])] for r_ in rows]
