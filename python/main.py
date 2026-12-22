@@ -187,6 +187,12 @@ class Bot:
             fills = self.fills(); self.state["fills_seen"] = fills
             log(f"tick equity={equity:.2f} fills={fills} pos={ {k: round(v['qty'],6) for k,v in positions.items()} } prices={ {k: round(v,4) for k,v in prices.items()} } left={secs_left/3600:.2f}h")
             flatten = secs_left < 1800  # last 30 min: close everything, lock result
+            if ASSET == "stock":
+                # NYSE regular session 14:30-21:00 UTC (winter); never send
+                # orders outside it (they would only be rejected).
+                mins = now.hour * 60 + now.minute
+                if now.weekday() >= 5 or not (14 * 60 + 25 <= mins < 21 * 60):
+                    log("stock market closed, waiting"); self.save(); time.sleep(POLL); continue
             # exits
             for sym, pos in list(positions.items()):
                 px = prices.get(sym) or pos["mark"]
